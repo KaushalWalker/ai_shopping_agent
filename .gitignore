@@ -1,5 +1,7 @@
+.venv/
+venv/
 __pycache__/
-.env
-store.db
+.git/
+.ipynb_checkpoints/
 *.pyc
-.streamlit/
+.env
