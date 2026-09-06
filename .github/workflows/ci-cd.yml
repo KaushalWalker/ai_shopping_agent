@@ -1,4 +1,4 @@
-name: Shopping Assistant CI/CD
+name: Shopping agent CI/CD
 
 on:
   push:
