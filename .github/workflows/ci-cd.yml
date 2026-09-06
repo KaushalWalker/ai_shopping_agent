@@ -68,4 +68,4 @@ jobs:
               -e LANGCHAIN_API_KEY="${{ secrets.LANGCHAIN_API_KEY }}" \
               ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
 
-            docker image prune -f
+            docker image prune -f 
