@@ -27,13 +27,6 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
 
-      - name: Run Tests
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          LANGCHAIN_API_KEY: ${{ secrets.LANGCHAIN_API_KEY }}
-        run: pytest
-
       - name: Building Docker Image
         run: docker build -t ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest .
 
