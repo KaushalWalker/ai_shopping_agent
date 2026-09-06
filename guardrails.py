@@ -1,7 +1,7 @@
 from langchain_groq import ChatGroq
 
 guardrail_llm = ChatGroq(
-    model="qwen/qwen3-32b",
+    model="openai/gpt-oss-120b",
     temperature=0
 )
 

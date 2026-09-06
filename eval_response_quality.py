@@ -2,7 +2,7 @@ from shopping_agent import agent
 from langchain_groq import ChatGroq
 
 judge_llm = ChatGroq(
-    model="qwen/qwen3-32b",
+    model="openai/gpt-oss-120b",
     temperature=0
 )
 
