@@ -20,4 +20,4 @@ COPY . .
 EXPOSE 8501
 
 # Start application
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0"]
+CMD ["sh", "-c", "python setup_db.py && streamlit run app.py --server.address=0.0.0.0"]
