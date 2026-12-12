@@ -1,3 +1,4 @@
+
 name: Shopping agent CI/CD
 
 on:
@@ -6,8 +7,14 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+  id-token: write
+
 env:
   IMAGE_NAME: shopping-agent
+  AWS_REGION: eu-north-1
+  EC2_INSTANCE_ID: i-04216c641d5a4dd3e
 
 jobs:
   build-deploy:
@@ -40,29 +47,87 @@ jobs:
       - name: Push Image
         run: docker push ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
 
-      - name: Deploy to EC2
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
-          script: |
-            docker pull ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+      - name: Deploy to EC2 using SSM
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          LANGCHAIN_API_KEY: ${{ secrets.LANGCHAIN_API_KEY }}
+        run: |
+          set -euo pipefail
 
-            docker stop shopping-agent || true
-            docker rm shopping-agent || true
+          python - <<'PY'
+          import json
+          import os
+          import shlex
 
-            docker run -d \
-              --name shopping-agent \
-              --restart unless-stopped \
-              -p 8501:8501 \
-              -e GOOGLE_API_KEY="${{ secrets.GOOGLE_API_KEY }}" \
-              -e GROQ_API_KEY="${{ secrets.GROQ_API_KEY }}" \
-              -e LANGCHAIN_API_KEY="${{ secrets.LANGCHAIN_API_KEY }}" \
-              ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+          image = f"{os.environ['DOCKER_USERNAME']}/shopping-agent:latest"
 
-            docker image prune -f 
+          script = f"""
+          set -e
+          docker pull {shlex.quote(image)}
+          docker stop shopping-agent || true
+          docker rm shopping-agent || true
+          docker run -d \
+            --name shopping-agent \
+            --restart unless-stopped \
+            -p 8501:8501 \
+            -e GOOGLE_API_KEY={shlex.quote(os.environ['GOOGLE_API_KEY'])} \
+            -e GROQ_API_KEY={shlex.quote(os.environ['GROQ_API_KEY'])} \
+            -e LANGCHAIN_API_KEY={shlex.quote(os.environ['LANGCHAIN_API_KEY'])} \
+            {shlex.quote(image)}
+          docker image prune -f
+          """
 
+          with open("ssm-parameters.json", "w") as f:
+              json.dump({"commands": [script]}, f)
+          PY
 
-            # Updated deployment configuration
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters file://ssm-parameters.json \
+            --comment "Deploy Shopping Assistant from GitHub Actions" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command ID: $COMMAND_ID"
+
+          for i in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: $STATUS"
+
+            if [ "$STATUS" = "Success" ]; then
+              aws ssm get-command-invocation \
+                --command-id "$COMMAND_ID" \
+                --instance-id "$EC2_INSTANCE_ID" \
+                --query "StandardOutputContent" \
+                --output text
+              exit 0
+            fi
+
+            if [[ "$STATUS" == "Failed" || "$STATUS" == "TimedOut" || "$STATUS" == "Cancelled" ]]; then
+              aws ssm get-command-invocation \
+                --command-id "$COMMAND_ID" \
+                --instance-id "$EC2_INSTANCE_ID" \
+                --query "[StandardOutputContent,StandardErrorContent]" \
+                --output text
+              exit 1
+            fi
+
+            sleep 5
+          done
+
+          echo "Deployment timed out waiting for SSM."
+          exit 1
