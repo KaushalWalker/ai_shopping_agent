@@ -17,8 +17,16 @@ load_dotenv()
 DB_PATH = os.path.join(os.path.dirname(__file__), "store.db")
 tool_calls_log = []
 
-llm = ChatGroq(model="openai/gpt-oss-120b", temperature=0)
-vision_llm = ChatGroq(model="qwen/qwen3.6-27b", temperature=0, max_tokens=500)
+llm = ChatGroq(
+    model="openai/gpt-oss-120b",
+    temperature=0,
+    model_kwargs={"parallel_tool_calls": False}
+)
+vision_llm = ChatGroq(
+    model="qwen/qwen3.8-27b",
+    temperature=0,
+    max_tokens=500
+)
 
 
 # ---------------------------------------------------------------------------
